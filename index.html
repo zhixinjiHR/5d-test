@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>课程设计 2.0 深度诊断器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #F8FAFC; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        /* 页面切换动画 */
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.4s ease, transform 0.4s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; transform: translateY(10px); }
+        .glass-card { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01); }
+        input[type="radio"]:checked + span { font-weight: 600; color: #1E40AF; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased p-4 md:p-8 pb-20">
+
+<div id="app" class="max-w-3xl mx-auto mt-6 md:mt-10">
+    
+    <div v-if="step > 0 && step < 4" class="mb-8 sticky top-4 z-10 bg-[#F8FAFC]/90 backdrop-blur-sm py-2">
+        <div class="flex justify-between text-sm text-slate-500 mb-2 font-medium">
+            <span>{{ phases[step-1].name }}</span>
+            <span>进度 {{ step }}/3</span>
+        </div>
+        <div class="w-full bg-slate-200 rounded-full h-2.5">
+            <div class="bg-blue-600 h-2.5 rounded-full transition-all duration-500 ease-out" :style="{ width: (step/3)*100 + '%' }"></div>
+        </div>
+    </div>
+
+    <transition name="fade" mode="out-in">
+        <div v-if="step === 0" class="glass-card rounded-3xl p-8 md:p-12 text-center mt-10 md:mt-20" key="step0">
+            <div class="w-20 h-20 bg-blue-50 text-blue-600 rounded-3xl flex items-center justify-center mx-auto mb-8 text-4xl shadow-sm border border-blue-100">🩺</div>
+            <h1 class="text-3xl font-extrabold mb-4 tracking-tight">课程 5D 深度体检舱</h1>
+            <p class="text-slate-500 mb-8 leading-relaxed text-lg">
+                基于加涅教学事件与鲍勃·派克法则。<br>
+                告别“讲师自嗨”，测测你的课程是否具备真正的“落地转化力”。
+            </p>
+            
+            <div class="text-left mb-8 bg-slate-50 p-6 rounded-2xl border border-slate-100">
+                <label class="block text-sm font-semibold text-slate-700 mb-3 ml-1">请输入本次需要诊断的课程名称：</label>
+                <input v-model="courseName" type="text" placeholder="例如：新晋主管领导力突破、大客户销售实战..." 
+                       class="w-full px-5 py-4 rounded-xl border-2 border-slate-200 focus:bg-white focus:ring-0 focus:border-blue-500 outline-none transition-all text-lg"
+                       @keyup.enter="startDiagnostic">
+            </div>
+            
+            <button @click="startDiagnostic" :disabled="!courseName" 
+                    class="w-full bg-slate-800 hover:bg-black disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-4 px-6 rounded-2xl transition-all duration-200 text-lg shadow-md hover:shadow-lg transform hover:-translate-y-0.5">
+                开始全身体检
+            </button>
+        </div>
+
+        <div v-else-if="step > 0 && step < 4" class="glass-card rounded-3xl p-6 md:p-10" :key="'step'+step">
+            <div class="inline-block px-4 py-1.5 bg-slate-100 text-slate-600 text-sm font-bold rounded-lg mb-6 tracking-wide">
+                {{ phases[step-1].timeLabel }}
+            </div>
+            <h2 class="text-2xl font-extrabold mb-8 text-slate-800">{{ phases[step-1].title }}</h2>
+
+            <div v-for="(q, qIndex) in phases[step-1].questions" :key="q.id" class="mb-12 last:mb-0 relative">
+                <div class="absolute -left-4 top-1 w-1 h-6 rounded-r-md" :class="answers[q.id] !== undefined ? 'bg-green-400' : 'bg-blue-500'"></div>
+                <h3 class="text-lg font-bold mb-4 leading-snug text-slate-800">
+                    <span class="text-blue-500 mr-1">{{ qIndex + 1 }}.</span> {{ q.title }}
+                </h3>
+                
+                <div class="bg-amber-50/50 border border-amber-100 p-4 rounded-2xl mb-5">
+                    <p class="text-sm text-slate-600 leading-relaxed"><span class="font-bold text-amber-600 mr-1">💡 举个例子：</span>{{ q.example }}</p>
+                </div>
+
+                <div class="space-y-3">
+                    <label v-for="(option, oIndex) in q.shuffledOptions" :key="oIndex" 
+                           class="flex items-start p-4 md:p-5 rounded-2xl border-2 cursor-pointer transition-all duration-200"
+                           :class="answers[q.id] === option.score ? 'border-blue-500 bg-blue-50/30 shadow-sm transform scale-[1.01]' : 'border-slate-100 hover:border-slate-300 hover:bg-slate-50'">
+                        <input type="radio" :name="q.id" :value="option.score" v-model="answers[q.id]" class="mt-1 w-5 h-5 text-blue-600 focus:ring-blue-500 border-slate-300">
+                        <span class="ml-3 text-slate-700 leading-relaxed">{{ option.text }}</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="mt-12 pt-6 border-t border-slate-100 flex justify-between items-center bg-white sticky bottom-0">
+                <button @click="step--" class="px-4 py-2 text-slate-400 hover:text-slate-800 font-bold transition-colors">← 返回修改</button>
+                <button @click="nextStep" :disabled="!isPhaseComplete" 
+                        class="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold py-3 px-8 rounded-xl transition-all shadow-sm">
+                    {{ step === 3 ? '生成诊断报告' : '下一阶段' }}
+                </button>
+            </div>
+        </div>
+
+        <div v-if="step === 4" class="glass-card rounded-3xl p-6 md:p-10" key="step4">
+            <div class="text-center mb-10 pb-8 border-b border-slate-100">
+                <div class="text-sm text-slate-400 font-bold tracking-widest uppercase mb-4">5D DIAGNOSTIC REPORT</div>
+                <h2 class="text-3xl font-black text-slate-800 mb-6">《 {{ courseName }} 》</h2>
+                <div class="text-7xl font-black mt-2 mb-4 tracking-tighter" :class="scoreColor">
+                    {{ totalScore }}<span class="text-2xl text-slate-300 font-normal ml-1">/18分</span>
+                </div>
+                <div class="inline-block px-5 py-2 rounded-full text-sm font-bold mt-2 shadow-sm" :class="levelBg">
+                    {{ resultLevel.title }}
+                </div>
+            </div>
+
+            <div class="mb-12 bg-slate-50 p-6 rounded-3xl border border-slate-100">
+                <h3 class="font-bold text-center text-xl mb-6 text-slate-700">课程健康度 5D 雷达图</h3>
+                <div class="w-full max-w-md mx-auto aspect-square relative">
+                    <canvas id="radarChart"></canvas>
+                </div>
+                <p class="text-center text-sm text-slate-500 mt-4">图表向外越饱满，代表该维度的教学设计越符合成人学习规律。</p>
+            </div>
+
+            <h3 class="font-bold text-2xl mb-6 text-slate-800 flex items-center pb-4 border-b border-slate-100">
+                <span class="bg-green-600 text-white w-8 h-8 rounded-lg flex items-center justify-center mr-3 text-sm">优</span> 
+                这门课的教学亮点
+            </h3>
+            
+            <div class="space-y-4 mb-12">
+                <div v-if="dimScores['破冰唤醒'] >= 3" class="bg-green-50/70 border border-green-100 p-5 rounded-2xl flex items-start">
+                    <span class="text-3xl mr-4">🔥</span>
+                    <div>
+                        <h4 class="font-bold text-green-900 text-lg mb-1">【破冰唤醒】开场极具抓手</h4>
+                        <p class="text-green-800 text-sm leading-relaxed">没说半句废话，成功利用反直觉挑战和业务痛点激活了学员的旧经验。学员从一开始就明白了“这课跟我的切身利益息息相关”。</p>
+                    </div>
+                </div>
+
+                <div v-if="dimScores['目标期待'] === 2" class="bg-green-50/70 border border-green-100 p-5 rounded-2xl flex items-start">
+                    <span class="text-3xl mr-4">🎯</span>
+                    <div>
+                        <h4 class="font-bold text-green-900 text-lg mb-1">【目标期待】拒绝假大空</h4>
+                        <p class="text-green-800 text-sm leading-relaxed">学习目标具象到了具体的动作和产出，给学员建立了极其清晰的听课预期，有效防止了课程跑题。</p>
+                    </div>
+                </div>
+
+                <div v-if="dimScores['逻辑推演'] >= 3" class="bg-green-50/70 border border-green-100 p-5 rounded-2xl flex items-start">
+                    <span class="text-3xl mr-4">🧩</span>
+                    <div>
+                        <h4 class="font-bold text-green-900 text-lg mb-1">【逻辑推演】成功运用启发式教学</h4>
+                        <p class="text-green-800 text-sm leading-relaxed">没有强行灌输枯燥的理论，而是让学员通过工具和卡片自己总结出了规律。没人会和自己的结论吵架，这一手玩得非常高级。</p>
+                    </div>
+                </div>
+
+                <div v-if="dimScores['实战演练'] >= 3" class="bg-green-50/70 border border-green-100 p-5 rounded-2xl flex items-start">
+                    <span class="text-3xl mr-4">⚔️</span>
+                    <div>
+                        <h4 class="font-bold text-green-900 text-lg mb-1">【实战演练】讲练结合紧密</h4>
+                        <p class="text-green-800 text-sm leading-relaxed">给足了学员现场试错的机会，并在演练后给出了建设性的反馈。做到了“眼过千遍不如手过一遍”。</p>
+                    </div>
+                </div>
+
+                <div v-if="dimScores['行为转化'] >= 3" class="bg-green-50/70 border border-green-100 p-5 rounded-2xl flex items-start">
+                    <span class="text-3xl mr-4">🔗</span>
+                    <div>
+                        <h4 class="font-bold text-green-900 text-lg mb-1">【行为转化】落地闭环死磕到底</h4>
+                        <p class="text-green-800 text-sm leading-relaxed">收尾极为有力！讲师懂得让位，并成功逼着学员做出了课后的书面行动承诺，完美对抗了遗忘曲线。</p>
+                    </div>
+                </div>
+
+                <div v-if="totalScore < 8" class="bg-slate-50 border border-slate-200 p-5 rounded-2xl text-center">
+                    <p class="text-slate-600 text-sm leading-relaxed">目前《{{ courseName }}》的教学设计偏向传统的单向讲授，互动亮点不够突出。<br>没关系，打破重组正是进阶的开始！请查看下方的对症药方。</p>
+                </div>
+            </div>
+
+            <h3 class="font-bold text-2xl mb-6 text-slate-800 flex items-center pb-4 border-b border-slate-100">
+                <span class="bg-slate-800 text-white w-8 h-8 rounded-lg flex items-center justify-center mr-3 text-sm">诊</span> 
+                核心病理分析与落地药方
+            </h3>
+            
+            <div class="space-y-8 mb-10">
+                
+                <div v-if="dimScores['破冰唤醒'] < 3" class="bg-white border-2 border-red-100 p-6 rounded-3xl shadow-sm relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-2 h-full bg-red-400"></div>
+                    <h4 class="font-bold text-xl text-slate-800 mb-3 flex items-center"><span class="text-2xl mr-2">🚩</span>开场疲软：没抓住人，学员觉得“与我无关”</h4>
+                    <p class="text-slate-600 mb-4 leading-relaxed">
+                        <strong>⚠️ 诊断病因：</strong>成年人是带着日常工作的压力和惯性走进《{{ courseName }}》课堂的。如果前15分钟只是平铺直叙地念大纲，没有刺痛他们的神经，他们的大脑会自动判定“这课没啥用”，立刻开启走神模式。
+                    </p>
+                    <div class="bg-red-50 p-5 rounded-2xl">
+                        <h5 class="font-bold text-red-800 mb-3">💊 落地药方：经验唤醒法 + 痛点暴击</h5>
+                        <ul class="text-sm text-red-900 leading-relaxed space-y-3">
+                            <li><strong>❌ 错误示范：</strong>“欢迎大家参加《{{ courseName }}》，今天主要讲三个章节……”</li>
+                            <li><strong>✅ 正确做法：</strong>上台第一句直接问：“在座各位，上个月在实际业务中，最让你们抓狂的一个问题是什么？” 邀请两人吐槽。</li>
+                            <li><strong>🧠 底层逻辑：</strong>心理学上的“激活旧知”。新知识只有挂钩在学员已有的痛点和老办法上，才能被真正吸收。</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div v-if="dimScores['逻辑推演'] + dimScores['实战演练'] < 6" class="bg-white border-2 border-orange-100 p-6 rounded-3xl shadow-sm relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-2 h-full bg-orange-400"></div>
+                    <h4 class="font-bold text-xl text-slate-800 mb-3 flex items-center"><span class="text-2xl mr-2">🗣️</span>讲授自嗨：讲师口干舌燥，学员昏昏欲睡</h4>
+                    <p class="text-slate-600 mb-4 leading-relaxed">
+                        <strong>⚠️ 诊断病因：</strong>鲍勃·派克法则指出：“人们从不和自己得出的数据吵架”。在《{{ courseName }}》中，如果你总是直接“喂”答案、讲大道理，却不给他们亲自动手犯错的机会，这就变成了单向灌输。
+                    </p>
+                    <div class="bg-orange-50 p-5 rounded-2xl">
+                        <h5 class="font-bold text-orange-800 mb-3">💊 落地药方：自己悟结论 + 10分钟强制定律</h5>
+                        <ul class="text-sm text-orange-900 leading-relaxed space-y-3">
+                            <li><strong>❌ 错误示范：</strong>放一页密密麻麻的PPT说：“这就是《{{ courseName }}》的5大核心原则，大家记一下。”</li>
+                            <li><strong>✅ 正确做法：</strong>发空白卡片。给出棘手案例让各组讨论解法，他们写完贴白板上后，讲师再拿标准框架去“套”他们的答案。</li>
+                            <li><strong>🧠 底层逻辑：</strong>参与感带来认同感。此外，每讲完一个理论，必须立刻安排同桌对练10分钟，并在演练后用“三明治法”（先肯定，再纠偏）进行反馈。</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div v-if="dimScores['行为转化'] < 3" class="bg-white border-2 border-blue-100 p-6 rounded-3xl shadow-sm relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-2 h-full bg-blue-400"></div>
+                    <h4 class="font-bold text-xl text-slate-800 mb-3 flex items-center"><span class="text-2xl mr-2">📉</span>收尾烂尾：课堂很激动，回去一动不动</h4>
+                    <p class="text-slate-600 mb-4 leading-relaxed">
+                        <strong>⚠️ 诊断病因：</strong>无数内训课的通病。下课铃一响，鼓掌散场。回到工位遇到工作惯性，《{{ courseName }}》教的东西两天全忘光。因为讲师把总结的活儿全干了，学员没有立下落地的字据。
+                    </p>
+                    <div class="bg-blue-50 p-5 rounded-2xl">
+                        <h5 class="font-bold text-blue-800 mb-3">💊 落地药方：讲师闭嘴 + 书面行动契约</h5>
+                        <ul class="text-sm text-blue-900 leading-relaxed space-y-3">
+                            <li><strong>❌ 错误示范：</strong>“好，今天《{{ courseName }}》就讲到这里，最后我用三句话帮大家总结一下……”</li>
+                            <li><strong>✅ 正确做法：</strong>最后30分钟，讲师闭麦。让同桌互相用自己的话，复述今天学到的核心大招。最后15分钟，强制写下：“下周二我上班的第一件事，就是要用这招去解决XX问题。”</li>
+                            <li><strong>🧠 底层逻辑：</strong>能教给别人才算真会。把隐性知识变成显性的行动承诺，利用打卡或字据对抗遗忘曲线。</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div v-if="totalScore >= 18" class="bg-slate-50 border border-slate-200 p-8 rounded-3xl text-center">
+                    <span class="text-5xl block mb-4">🏆</span>
+                    <h4 class="font-bold text-2xl text-slate-800 mb-2">毫无破绽！这门课可以直接打标杆了</h4>
+                    <p class="text-slate-600">在当前的检测维度下，没有发现明显的短板。请继续保持您高级的课程品控！</p>
+                </div>
+
+            </div>
+
+            <button @click="resetDiagnostic" class="w-full bg-slate-800 hover:bg-black text-white font-bold py-4 px-6 rounded-2xl transition-all shadow-md mt-4 text-lg">
+                重新体检其他课程
+            </button>
+        </div>
+    </transition>
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+    data() {
+        return {
+            step: 0,
+            courseName: '',
+            answers: {},
+            radarChartInstance: null,
+            phases: [
+                {
+                    name: '第一阶段：准备 (心理唤起)',
+                    timeLabel: '课程开场 0-15 分钟',
+                    title: '刚上课的15分钟，你通常做了些什么？',
+                    questions: [
+                        {
+                            id: 'q1',
+                            dimension: '破冰唤醒',
+                            title: '上课前10分钟，你有没有抛出一个让人“扎心”的业务痛点，或者震撼的案例？',
+                            example: '与其说“欢迎大家来听课”，不如说：“大家上周是不是又因为跨部门推诿，天天加班到8点？”',
+                            options: [
+                                { text: '有专门设计痛点或反直觉案例，把大家的注意力强行抢过来', score: 2 },
+                                { text: '稍微提了一下背景，主要靠自己的声音和激情去热场', score: 1 },
+                                { text: '客套完之后，就直接对着PPT开始念第一章的内容', score: 0 }
+                            ]
+                        },
+                        {
+                            id: 'q2',
+                            dimension: '目标期待',
+                            title: '你是怎么向学员交代这堂课的“学习目标”的？',
+                            example: '别说空洞的“了解时间管理”。要说“下课时，你们都能用XX表，在3分钟内把下周的破事排好优先级”。',
+                            options: [
+                                { text: '明确承诺了具体的“动作”，比如学完能用什么工具做出什么产出', score: 2 },
+                                { text: '放了一页PPT，罗列了今天要讲的几个知识点', score: 1 },
+                                { text: '没提目标，或者只放了一张只有标题的“目录页”', score: 0 }
+                            ]
+                        },
+                        {
+                            id: 'q3',
+                            dimension: '破冰唤醒',
+                            title: '在教新方法前，有没有让学员先“吐槽”一下他们以前是怎么干的？',
+                            example: '成年人不是白纸。讲沟通技巧前，先问：“上次那个难搞的客户，你们当时是用啥话术把他稳住的？”',
+                            options: [
+                                { text: '专门安排了提问或分组讨论，让大家先把旧经验和老办法倒出来', score: 2 },
+                                { text: '时间不够，通常是我自己举个别人的例子就带过去了', score: 1 },
+                                { text: '直接抛出我的干货和正确方法，没给时间让他们回忆过去', score: 0 }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    name: '第二阶段：转化 (信息输入)',
+                    timeLabel: '课程中段 15-90 分钟',
+                    title: '上课的过程中，你是怎么让学员吸收的？',
+                    questions: [
+                        {
+                            id: 'q4',
+                            dimension: '逻辑推演',
+                            title: '课程里的核心大招或结论，是你直接放PPT念的，还是让学员自己“悟”出来的？',
+                            example: '“没人会和自己得出的数据吵架”。发空白卡片让他们写“好领导长啥样”并分类，你再拿标准答案去“套”。',
+                            options: [
+                                { text: '用卡片、沙盘或测试，抛出线索，引导学员自己总结出规律', score: 2 },
+                                { text: '我直接给出结论，但讲了非常生动的工作故事来辅助理解', score: 1 },
+                                { text: '一上来就满屏文字，照着PPT上的理论框架从头讲到尾', score: 0 }
+                            ]
+                        },
+                        {
+                            id: 'q5',
+                            dimension: '逻辑推演',
+                            title: '在讲枯燥的干货时，有没有设计让学员产生“原来如此！”（顿悟感）的瞬间？',
+                            example: '学习要有爽感。不要平铺直叙，抛出一个怎么都解不开的难题，然后用刚学的工具瞬间秒杀。',
+                            options: [
+                                { text: '设计了微型反转案例，或者给了能瞬间提升效率的神仙模板', score: 2 },
+                                { text: '内容比较平淡，但加了一些笑话或者小游戏来活跃气氛', score: 1 },
+                                { text: '就是一本正经地讲理论，没有设计波澜或惊喜', score: 0 }
+                            ]
+                        },
+                        {
+                            id: 'q6',
+                            dimension: '实战演练',
+                            title: '讲完一个好用的话术或工具后，你接下来的动作是什么？',
+                            example: '听懂≠会用。讲完“处理投诉三步法”，不要问“懂了吗”，直接给剧本，让同桌立刻当面撕逼演练。',
+                            options: [
+                                { text: '立刻让全员两两配对或小组实操，雷打不动练10分钟', score: 2 },
+                                { text: '挑了几个积极分子上台演示了一下，算是走个过场', score: 1 },
+                                { text: '问大家“听懂了吗”，大家点头后就继续往下讲下一章', score: 0 }
+                            ]
+                        },
+                        {
+                            id: 'q7',
+                            dimension: '实战演练',
+                            title: '学员在现场练习做错（或者回答错误）时，你怎么点评？',
+                            example: '直接说“你错了”，成年人立刻进入防御模式。要用“三明治法”：先肯定他很务实，再补一句“如果加上XX就完美了”。',
+                            options: [
+                                { text: '巡场观察，点评时先肯定做法，再给出极度具体的动作纠正', score: 2 },
+                                { text: '只是笼统地说“大家练得挺好”或者“不太对”，没有给具体建议', score: 1 },
+                                { text: '没安排练习，或者练完就直接略过了，没有反馈点评', score: 0 }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    name: '第三阶段：内化 (成果产出)',
+                    timeLabel: '课程结尾 90-120 分钟',
+                    title: '快下课的时候，怎么保证回去能落地？',
+                    questions: [
+                        {
+                            id: 'q8',
+                            dimension: '行为转化',
+                            title: '下课前的大复盘，是由谁来做“课程总结”的？',
+                            example: '能教给别人才算真的会。讲师总结得再漂亮，不如让学员自己结结巴巴地说一遍。',
+                            options: [
+                                { text: '闭麦。让学员同桌两两互讲，用自己的话复述今天最核心的招式', score: 2 },
+                                { text: '随机抽了1-2个代表，简单谈谈“今天最大的启发是什么”', score: 1 },
+                                { text: '讲师自己做了一个非常华丽、情绪高昂的大总结', score: 0 }
+                            ]
+                        },
+                        {
+                            id: 'q9',
+                            dimension: '行为转化',
+                            title: '培训结束前，你有没有逼着学员立下回去行动的“字据”？',
+                            example: '发一张表格，要求必须具体写下“下周二早会，我要用这套话术做啥”，不落实到具体场景，回去必忘。',
+                            options: [
+                                { text: '要求书面写下非常具体的《课后行动计划》，甚至拍照发群打卡', score: 2 },
+                                { text: '在台上苦口婆心、强烈呼吁大家“回去一定要用起来啊”', score: 1 },
+                                { text: '总结讲完，大家一鼓掌，就直接收拾书包散会了', score: 0 }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    computed: {
+        currentPhaseQuestions() {
+            if (this.step === 0 || this.step === 4) return [];
+            return this.phases[this.step - 1].questions;
+        },
+        isPhaseComplete() {
+            if (this.step === 0) return this.courseName.trim() !== '';
+            if (this.step === 4) return true;
+            return this.currentPhaseQuestions.every(q => this.answers[q.id] !== undefined);
+        },
+        totalScore() {
+            return Object.values(this.answers).reduce((sum, score) => sum + score, 0);
+        },
+        dimScores() {
+            const scores = { '破冰唤醒': 0, '目标期待': 0, '逻辑推演': 0, '实战演练': 0, '行为转化': 0 };
+            this.phases.forEach(p => {
+                p.questions.forEach(q => {
+                    if (this.answers[q.id] !== undefined) {
+                        scores[q.dimension] += this.answers[q.id];
+                    }
+                });
+            });
+            return scores;
+        },
+        scoreColor() {
+            if (this.totalScore >= 15) return 'text-green-600';
+            if (this.totalScore >= 9) return 'text-orange-500';
+            return 'text-red-500';
+        },
+        levelBg() {
+            if (this.totalScore >= 15) return 'bg-green-100 text-green-800 border border-green-200';
+            if (this.totalScore >= 9) return 'bg-orange-100 text-orange-800 border border-orange-200';
+            return 'bg-red-100 text-red-800 border border-red-200';
+        },
+        resultLevel() {
+            if (this.totalScore >= 15) {
+                return { title: '👑 大师级实战派', desc: '完美！您的课程设计完全贴合了成人学习法则，具备极强的落地转化力。' };
+            } else if (this.totalScore >= 9) {
+                return { title: '📊 传统的单向输出课', desc: '干货是有的，但整体偏向“单向输出”。请参考下方的药方进行互动升级。' };
+            } else {
+                return { title: '⚠️ 急需抢救的说教课', desc: '危险！处于“讲师讲得累，学员听得困”的阶段。请立刻根据下方药方大改。' };
+            }
+        }
+    },
+    methods: {
+        shuffleArray(array) {
+            let newArr = [...array];
+            for (let i = newArr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+            }
+            return newArr;
+        },
+        startDiagnostic() {
+            if (this.courseName.trim() === '') return;
+            this.phases.forEach(phase => {
+                phase.questions.forEach(q => {
+                    q.shuffledOptions = this.shuffleArray(q.options);
+                });
+            });
+            this.nextStep();
+        },
+        nextStep() {
+            if (this.step < 4) {
+                this.step++;
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                
+                // 关键修复点：延时 500ms，等待 Vue 的淡入淡出动画结束后再画雷达图，确保 Canvas 存在
+                if (this.step === 4) {
+                    setTimeout(() => {
+                        this.renderChart();
+                    }, 500);
+                }
+            }
+        },
+        resetDiagnostic() {
+            this.step = 0;
+            this.courseName = '';
+            this.answers = {};
+            if (this.radarChartInstance) {
+                this.radarChartInstance.destroy();
+            }
+            window.scrollTo(0, 0);
+        },
+        renderChart() {
+            const ctx = document.getElementById('radarChart');
+            if(!ctx) {
+                console.error('Canvas element not found!');
+                return;
+            }
+            
+            const maxScores = { '破冰唤醒': 4, '目标期待': 2, '逻辑推演': 4, '实战演练': 4, '行为转化': 4 };
+            const dataPoints = [
+                (this.dimScores['破冰唤醒'] / maxScores['破冰唤醒']) * 100,
+                (this.dimScores['目标期待'] / maxScores['目标期待']) * 100,
+                (this.dimScores['逻辑推演'] / maxScores['逻辑推演']) * 100,
+                (this.dimScores['实战演练'] / maxScores['实战演练']) * 100,
+                (this.dimScores['行为转化'] / maxScores['行为转化']) * 100
+            ];
+
+            this.radarChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['破冰唤醒', '目标期待', '逻辑推演', '实战演练', '行为转化'],
+                    datasets: [{
+                        label: '得分率 (%)',
+                        data: dataPoints,
+                        backgroundColor: 'rgba(37, 99, 235, 0.2)',
+                        borderColor: 'rgba(37, 99, 235, 1)',
+                        pointBackgroundColor: 'rgba(37, 99, 235, 1)',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: 'rgba(37, 99, 235, 1)',
+                        borderWidth: 2,
+                    }]
+                },
+                options: {
+                    scales: {
+                        r: {
+                            angleLines: { color: 'rgba(0,0,0,0.1)' },
+                            grid: { color: 'rgba(0,0,0,0.1)' },
+                            pointLabels: {
+                                font: { size: 14, weight: 'bold', family: '-apple-system, sans-serif' },
+                                color: '#475569'
+                            },
+                            suggestedMin: 0,
+                            suggestedMax: 100,
+                            ticks: { display: false }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+    }
+}).mount('#app')
+</script>
+</body>
+</html>
